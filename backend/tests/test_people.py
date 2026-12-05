@@ -96,3 +96,87 @@ def test_people_require_name_and_auth(client, admin_headers, path):
     assert client.get(path).status_code == 401
     missing_name = client.post(path, json={"name": ""}, headers=admin_headers)
     assert missing_name.status_code == 422
+
+
+@pytest.mark.parametrize("path", ["/api/customers", "/api/suppliers"])
+def test_update_person(client, admin_headers, path):
+    created = client.post(path, json={"name": "Antigo", "document": VALID_CPF}, headers=admin_headers).json()
+
+    response = client.put(
+        f"{path}/{created['id']}",
+        json={
+            "name": "Nome Atualizado",
+            "document": VALID_CNPJ,
+            "email": "atualizado@teste.com",
+            "phone": "11 98888-7777",
+        },
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 200, response.text
+    updated = response.json()
+    assert updated["name"] == "Nome Atualizado"
+    assert updated["document"] == VALID_CNPJ
+    assert updated["email"] == "atualizado@teste.com"
+    assert updated["phone"] == "11 98888-7777"
+
+
+@pytest.mark.parametrize("path", ["/api/customers", "/api/suppliers"])
+def test_update_person_validates_document(client, admin_headers, path):
+    created = client.post(path, json={"name": "Original"}, headers=admin_headers).json()
+
+    response = client.put(
+        f"{path}/{created['id']}", json={"name": "Original", "document": "111"}, headers=admin_headers
+    )
+
+    assert response.status_code == 422
+
+
+def test_update_unknown_person_returns_404(client, admin_headers):
+    response = client.put("/api/customers/9999", json={"name": "Nada"}, headers=admin_headers)
+
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize("path", ["/api/customers", "/api/suppliers"])
+def test_delete_person(client, admin_headers, path):
+    created = client.post(path, json={"name": "Remover"}, headers=admin_headers).json()
+
+    response = client.delete(f"{path}/{created['id']}", headers=admin_headers)
+
+    assert response.status_code == 200
+    assert client.get(path, headers=admin_headers).json() == []
+    assert client.delete(f"{path}/{created['id']}", headers=admin_headers).status_code == 404
+
+
+def test_delete_customer_with_sales_is_blocked(client, admin_headers, make_product, make_customer):
+    customer = make_customer()
+    product = make_product(stock_quantity=5)
+    client.post(
+        "/api/sales",
+        json={"customer_id": customer["id"], "items": [{"product_id": product["id"], "quantity": 1}]},
+        headers=admin_headers,
+    )
+
+    response = client.delete(f"/api/customers/{customer['id']}", headers=admin_headers)
+
+    assert response.status_code == 409
+    assert "vendas" in response.json()["detail"].lower()
+
+
+def test_delete_supplier_with_purchases_is_blocked(client, admin_headers, make_product, make_supplier):
+    supplier = make_supplier()
+    product = make_product()
+    client.post(
+        "/api/purchases",
+        json={
+            "supplier_id": supplier["id"],
+            "items": [{"product_id": product["id"], "quantity": 1, "unit_cost": 5}],
+        },
+        headers=admin_headers,
+    )
+
+    response = client.delete(f"/api/suppliers/{supplier['id']}", headers=admin_headers)
+
+    assert response.status_code == 409
+    assert "compras" in response.json()["detail"].lower()

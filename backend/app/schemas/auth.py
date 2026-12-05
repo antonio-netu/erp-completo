@@ -14,6 +14,22 @@ class RegisterRequest(BaseModel):
             raise ValueError('E-mail inválido.')
         return value
 
+class UserUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    email: str | None = Field(default=None, min_length=5, max_length=180)
+    password: str | None = Field(default=None, min_length=8, max_length=128)
+    is_active: bool | None = None
+
+    @field_validator('email')
+    @classmethod
+    def check_email(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not valid_email(value):
+            raise ValueError('E-mail inválido.')
+        return value
+
 class LoginRequest(BaseModel):
     email: str
     password: str

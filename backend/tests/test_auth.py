@@ -121,3 +121,73 @@ def test_inactive_user_cannot_login_nor_use_existing_token(client, admin_headers
     )
     assert login.status_code == 403
     assert client.get("/api/auth/me", headers=operator_headers).status_code == 401
+
+
+def _find_user(client, admin_headers, email):
+    users = client.get("/api/auth/users", headers=admin_headers).json()
+    return next(user for user in users if user["email"] == email)
+
+
+def test_admin_updates_operator_and_password(client, admin_headers, make_operator):
+    make_operator(email="alvo@teste.com")
+    target = _find_user(client, admin_headers, "alvo@teste.com")
+
+    response = client.patch(
+        f"/api/auth/users/{target['id']}",
+        json={"name": "Alvo Novo", "email": "alvo.novo@teste.com", "password": "novasenha123"},
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 200, response.text
+    updated = response.json()
+    assert updated["name"] == "Alvo Novo"
+    assert updated["email"] == "alvo.novo@teste.com"
+    login = client.post(
+        "/api/auth/login", json={"email": "alvo.novo@teste.com", "password": "novasenha123"}
+    )
+    assert login.status_code == 200
+
+
+def test_admin_cannot_deactivate_or_delete_self(client, admin_headers):
+    me = client.get("/api/auth/me", headers=admin_headers).json()
+
+    assert client.patch(
+        f"/api/auth/users/{me['id']}", json={"is_active": False}, headers=admin_headers
+    ).status_code == 400
+    assert client.delete(f"/api/auth/users/{me['id']}", headers=admin_headers).status_code == 400
+
+
+def test_admin_deactivates_and_deletes_operator(client, admin_headers, make_operator):
+    make_operator(email="remover@teste.com")
+    target = _find_user(client, admin_headers, "remover@teste.com")
+
+    deactivated = client.patch(
+        f"/api/auth/users/{target['id']}", json={"is_active": False}, headers=admin_headers
+    )
+    assert deactivated.status_code == 200
+    assert deactivated.json()["is_active"] is False
+    assert client.post(
+        "/api/auth/login", json={"email": "remover@teste.com", "password": "senha12345"}
+    ).status_code == 403
+
+    assert client.delete(f"/api/auth/users/{target['id']}", headers=admin_headers).status_code == 200
+    assert client.delete(f"/api/auth/users/{target['id']}", headers=admin_headers).status_code == 404
+
+
+def test_admin_cannot_reuse_email_of_another_user(client, admin_headers, make_operator):
+    make_operator(email="um@teste.com")
+    make_operator(email="dois@teste.com")
+    target = _find_user(client, admin_headers, "dois@teste.com")
+
+    response = client.patch(
+        f"/api/auth/users/{target['id']}", json={"email": "um@teste.com"}, headers=admin_headers
+    )
+
+    assert response.status_code == 409
+
+
+def test_operator_cannot_manage_users(client, operator_headers):
+    assert client.patch(
+        "/api/auth/users/1", json={"name": "Tentativa"}, headers=operator_headers
+    ).status_code == 403
+    assert client.delete("/api/auth/users/1", headers=operator_headers).status_code == 403

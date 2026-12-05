@@ -102,3 +102,39 @@ def test_update_unknown_product_returns_404(client, admin_headers):
     response = client.put("/api/products/9999", json={"name": "Nada"}, headers=admin_headers)
 
     assert response.status_code == 404
+
+
+def test_update_product_duplicate_sku_is_rejected(client, admin_headers, make_product):
+    make_product(sku="DUP-A")
+    second = make_product(sku="DUP-B")
+
+    response = client.put(
+        f"/api/products/{second['id']}", json={"sku": "DUP-A"}, headers=admin_headers
+    )
+
+    assert response.status_code == 409
+
+
+def test_delete_product_without_history(client, admin_headers, make_product):
+    product = make_product(sku="DEL-1", stock_quantity=3)
+
+    response = client.delete(f"/api/products/{product['id']}", headers=admin_headers)
+
+    assert response.status_code == 200
+    assert client.get("/api/products", headers=admin_headers).json() == []
+    assert client.get("/api/stock/movements", headers=admin_headers).json() == []
+    assert client.delete(f"/api/products/{product['id']}", headers=admin_headers).status_code == 404
+
+
+def test_delete_product_with_sales_is_blocked(client, admin_headers, make_product):
+    product = make_product(sku="VEN-1", stock_quantity=5)
+    client.post(
+        "/api/sales",
+        json={"items": [{"product_id": product["id"], "quantity": 1}]},
+        headers=admin_headers,
+    )
+
+    response = client.delete(f"/api/products/{product['id']}", headers=admin_headers)
+
+    assert response.status_code == 409
+    assert "desative" in response.json()["detail"].lower()

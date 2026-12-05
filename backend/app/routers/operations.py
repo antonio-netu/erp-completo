@@ -46,31 +46,39 @@ class FinanceIn(BaseModel):
 class StockIn(BaseModel):
     product_id:int; movement_type:str; quantity:int=Field(gt=0); reason:str=Field(min_length=2)
 
-def person_routes(path, model):
+def person_routes(path, model, linked):
+    def values_of(data:PersonIn):
+        values=data.model_dump()
+        document=(values.get('document') or '').strip()
+        values['document']=document or None
+        return values
     @router.get(path)
     def listing(db:Session=Depends(get_db), user:User=Depends(get_current_user)):
         return db.query(model).order_by(model.name).all()
     @router.post(path, status_code=201)
     def create(data:PersonIn, db:Session=Depends(get_db), user:User=Depends(get_current_user)):
-        values=data.model_dump()
-        if 'document' in values:
-            document=(values.get('document') or '').strip()
-            values['document']=document or None
-        obj=model(**values); db.add(obj)
+        obj=model(**values_of(data)); db.add(obj)
         try: db.commit()
         except Exception: db.rollback(); raise HTTPException(409,'Documento já cadastrado ou dados inválidos.')
         db.refresh(obj); return obj
+    @router.put(f'{path}/{{record_id}}')
+    def update(record_id:int, data:PersonIn, db:Session=Depends(get_db), user:User=Depends(get_current_user)):
+        obj=db.get(model,record_id)
+        if not obj: raise HTTPException(404,'Registro não encontrado.')
+        for key,value in values_of(data).items(): setattr(obj,key,value)
+        try: db.commit()
+        except Exception: db.rollback(); raise HTTPException(409,'Documento já cadastrado ou dados inválidos.')
+        db.refresh(obj); return obj
+    @router.delete(f'{path}/{{record_id}}')
+    def destroy(record_id:int, db:Session=Depends(get_db), user:User=Depends(get_current_user)):
+        obj=db.get(model,record_id)
+        if not obj: raise HTTPException(404,'Registro não encontrado.')
+        ref_model, ref_column, message = linked
+        if db.query(ref_model.id).filter(ref_column==record_id).first(): raise HTTPException(409,message)
+        db.delete(obj); db.commit(); return {'ok':True}
     return listing
-person_routes('/customers',Customer); person_routes('/suppliers',Supplier)
-
-@router.put('/products/{product_id}')
-def update_product(product_id:int, data:dict, db:Session=Depends(get_db), user:User=Depends(get_current_user)):
-    p=db.get(Product,product_id)
-    if not p: raise HTTPException(404,'Produto não encontrado.')
-    allowed={'sku','name','category','cost_price','sale_price','minimum_stock','is_active'}
-    for k,v in data.items():
-        if k in allowed: setattr(p,k,v)
-    db.commit(); db.refresh(p); return p
+person_routes('/customers',Customer,(Sale,Sale.customer_id,'Não é possível excluir: há vendas vinculadas a este cliente.'))
+person_routes('/suppliers',Supplier,(Purchase,Purchase.supplier_id,'Não é possível excluir: há compras vinculadas a este fornecedor.'))
 
 @router.post('/stock/movements',status_code=201)
 def stock_move(data:StockIn,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
