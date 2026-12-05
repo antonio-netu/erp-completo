@@ -34,6 +34,17 @@ def test_registration_validates_input(client):
     assert client.get("/api/auth/setup-status").json() == {"needs_first_admin": True}
 
 
+def test_registration_rejects_invalid_email(client):
+    for email in ("sem-arroba", "pessoa@teste", "a b@teste.com"):
+        response = client.post(
+            "/api/auth/register",
+            json={"name": "Admin Teste", "email": email, "password": "senha12345"},
+        )
+        assert response.status_code == 422, email
+
+    assert client.get("/api/auth/setup-status").json() == {"needs_first_admin": True}
+
+
 def test_login_success_and_failure(client, admin_headers):
     ok = client.post("/api/auth/login", json={"email": "admin@teste.com", "password": "senha12345"})
     assert ok.status_code == 200

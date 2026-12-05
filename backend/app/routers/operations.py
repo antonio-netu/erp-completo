@@ -1,9 +1,10 @@
 from datetime import date, timedelta
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from app.backup import create_backup
+from app.validators import only_digits, valid_cpf, valid_cnpj, valid_email, valid_phone
 from app.database import get_db
 from app.dependencies import get_current_user, require_admin
 from app.models.user import User
@@ -13,6 +14,27 @@ from app.models.operations import Customer, Supplier, Sale, SaleItem, Purchase, 
 router=APIRouter(prefix='/api', tags=['Operações'])
 class PersonIn(BaseModel):
     name:str=Field(min_length=1,max_length=180); document:str|None=None; email:str|None=None; phone:str|None=None; address:str|None=None
+    @field_validator('document')
+    @classmethod
+    def check_document(cls,value:str|None):
+        digits=only_digits(value or '')
+        if not digits: return None
+        if (len(digits)==11 and valid_cpf(digits)) or (len(digits)==14 and valid_cnpj(digits)): return value.strip()
+        raise ValueError('CPF/CNPJ inválido. Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido.')
+    @field_validator('email')
+    @classmethod
+    def check_email(cls,value:str|None):
+        email=(value or '').strip()
+        if not email: return None
+        if not valid_email(email): raise ValueError('E-mail inválido.')
+        return email
+    @field_validator('phone')
+    @classmethod
+    def check_phone(cls,value:str|None):
+        digits=only_digits(value or '')
+        if not digits: return None
+        if not valid_phone(digits): raise ValueError('Telefone inválido. Informe DDD + número (10 ou 11 dígitos).')
+        return value.strip()
 class ItemIn(BaseModel):
     product_id:int; quantity:int=Field(gt=0); unit_price:float|None=Field(default=None,ge=0); unit_cost:float|None=Field(default=None,ge=0)
 class SaleIn(BaseModel):
