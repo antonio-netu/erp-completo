@@ -2,6 +2,22 @@
 
 Aplicação local para uma loja online. O sistema roda no próprio computador Windows e não depende de nuvem. Backend: Python/FastAPI + SQLAlchemy + SQLite. Frontend: React + TypeScript + Vite.
 
+## Prévia do sistema
+
+![Navegação pelo ERP: login, painel com gráficos Dia/Mês/Ano, produtos, vendas e metas](docs/media/demo.gif)
+
+| Visão geral | Metas mensais |
+| --- | --- |
+| ![Painel com faturamento e vendas por período](docs/media/dashboard.png) | ![Metas de vendas com progresso do mês](docs/media/metas.png) |
+
+| Produtos | Vendas |
+| --- | --- |
+| ![Cadastro e listagem de produtos](docs/media/produtos.png) | ![Lançamento manual de venda](docs/media/vendas.png) |
+
+| Login personalizado | No celular (390 px) |
+| --- | --- |
+| ![Tela de login com a identidade da loja](docs/media/login.png) | ![Interface responsiva em celular](docs/media/mobile.png) |
+
 ## Módulos incluídos
 
 - **Visão geral:** vendas do dia, saldo realizado, contas a pagar/receber, produtos ativos, alertas de estoque mínimo e gráfico de faturamento e quantidade de vendas por dia (últimos 30 dias), mês (últimos 12 meses) ou ano (últimos 5 anos).
