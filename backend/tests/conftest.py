@@ -11,6 +11,8 @@ if str(BACKEND_DIR) not in sys.path:
 # Precisa ser definido antes de importar app.database, que lê a URL no import.
 _TEMP_DIR = Path(tempfile.mkdtemp(prefix="erp-loja-tests-"))
 os.environ["ERP_DATABASE_URL"] = f"sqlite:///{(_TEMP_DIR / 'erp-test.db').as_posix()}"
+# O agendador de backups não deve rodar durante os testes.
+os.environ.setdefault("ERP_BACKUP_DISABLED", "1")
 
 import pytest
 from fastapi.testclient import TestClient

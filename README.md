@@ -30,7 +30,7 @@ Aplicação local para uma loja online. O sistema roda no próprio computador Wi
 - **Relatórios:** resumo financeiro, vendas do dia, saldo realizado, lucro estimado e lista de produtos no estoque mínimo.
 - **Usuários:** primeiro usuário é administrador; administrador cadastra operadores.
 - **Configurações:** personalização do sistema pelo administrador — nome exibido, cor principal e ícone (PNG, JPG, WEBP ou SVG até 1 MB, usado também como favicon).
-- **Backup:** cria uma cópia local do arquivo SQLite em `backend/data`.
+- **Backup:** cópias locais automáticas do banco a cada 12 horas (00:00 e 12:00) e geração manual, salvas em `backend/data/backups` com retenção das 30 mais recentes.
 
 ## Requisitos
 
@@ -72,7 +72,25 @@ O domínio `.local.com` não pertence a este projeto; dentro da rede local, o re
 
 ## Banco de dados e backup
 
-O banco fica em `backend/data/erp.db`. O botão **Gerar backup do banco** cria uma cópia na mesma pasta. Recomenda-se copiar periodicamente os backups para outro disco ou pendrive. Para restaurar, feche o ERP e substitua `erp.db` por uma cópia de segurança.
+O banco fica em `backend/data/erp.db`.
+
+### Rotina automatizada (a cada 12 horas)
+
+Enquanto o ERP estiver em execução, o backend executa um backup do banco todos os dias às **00:00 e 12:00** (horário do computador). Se o sistema for iniciado após mais de 12 horas sem backup, uma cópia é gerada imediatamente na inicialização. Falhas são registradas no log do backend e não interrompem o sistema.
+
+- Destino: `backend/data/backups/backup-erp-AAAA-MM-DD-HHMMSS.db`.
+- Retenção: são mantidas as 30 cópias mais recentes (≈ 15 dias); as antigas são removidas automaticamente.
+- Cópia consistente: usa a API de backup do SQLite, podendo rodar com o sistema em uso.
+- O botão **Gerar backup do banco** cria uma cópia imediata na mesma pasta.
+- Opcional (via variável de ambiente): `ERP_BACKUP_INTERVAL_HOURS` (padrão 12), `ERP_BACKUP_KEEP` (padrão 30), `ERP_BACKUP_DIR` (outra pasta) e `ERP_BACKUP_DISABLED=1` (desativa a rotina).
+
+### Restauração
+
+1. Feche o ERP.
+2. Copie o arquivo desejado de `backend/data/backups/` sobre `backend/data/erp.db` (substituindo o atual).
+3. Inicie o ERP novamente com `iniciar.bat`.
+
+Recomenda-se copiar periodicamente os backups para outro disco ou pendrive.
 
 ## API
 

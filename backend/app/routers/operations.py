@@ -1,10 +1,10 @@
 from datetime import date, timedelta
-import sqlite3
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from sqlalchemy import func
-from app.database import get_db, DATA_DIR
+from app.backup import create_backup
+from app.database import get_db
 from app.dependencies import get_current_user, require_admin
 from app.models.user import User
 from app.models.product import Product
@@ -177,9 +177,8 @@ def sales_series(period:str='day',db:Session=Depends(get_db),user:User=Depends(g
 
 @router.post('/backup')
 def backup(admin:User=Depends(require_admin)):
-    source=DATA_DIR/'erp.db'
-    if not source.exists(): raise HTTPException(404,'Banco de dados ainda não foi criado.')
-    target=DATA_DIR/f'backup-erp-{date.today().isoformat()}-{__import__("datetime").datetime.now().strftime("%H%M%S")}.db'
-    with sqlite3.connect(source) as src, sqlite3.connect(target) as dst:
-        src.backup(dst)
+    try:
+        target=create_backup()
+    except FileNotFoundError:
+        raise HTTPException(404,'Banco de dados ainda não foi criado.')
     return {'message':'Backup criado com sucesso.','file':target.name,'path':str(target)}
